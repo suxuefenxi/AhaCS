@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ChevronRight, Maximize2, Minimize2, ChevronDown, ChevronUp } from 'lucide-react';
 import { CopyButton } from '@/components/CopyButton';
@@ -15,6 +15,22 @@ interface VisualizationViewProps {
 export function VisualizationView({ topic, subject }: VisualizationViewProps) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isPromptOpen, setIsPromptOpen] = useState(true);
+  const [iframeSrc, setIframeSrc] = useState<string | null>(null);
+
+  useEffect(() => {
+    // 动态计算 basePath 以兼容 GitHub Pages 等子路径部署
+    // 如果部署在 /AhaCS/ 目录下，iframe src 需要带上 /AhaCS 前缀
+    const path = decodeURIComponent(window.location.pathname);
+    const routeSuffix = `/${subject.id}/${topic.id}`;
+    const normalizedPath = path.endsWith('/') ? path.slice(0, -1) : path;
+    
+    let basePath = '';
+    if (normalizedPath.endsWith(routeSuffix)) {
+      basePath = normalizedPath.slice(0, normalizedPath.length - routeSuffix.length);
+    }
+    
+    setIframeSrc(`${basePath}${topic.file}`);
+  }, [subject.id, topic.id, topic.file]);
 
   const toggleFullscreen = () => setIsFullscreen(!isFullscreen);
   const togglePrompt = () => setIsPromptOpen(!isPromptOpen);
@@ -86,12 +102,21 @@ export function VisualizationView({ topic, subject }: VisualizationViewProps) {
 
       {/* Visualization Iframe */}
       <div className="flex-1 w-full bg-white dark:bg-black relative overflow-hidden">
-        <iframe 
-          src={topic.file} 
-          className="absolute inset-0 w-full h-full border-none" 
-          title={topic.title}
-          sandbox="allow-scripts allow-same-origin"
-        />
+        {iframeSrc ? (
+          <iframe 
+            src={iframeSrc} 
+            className="absolute inset-0 w-full h-full border-none" 
+            title={topic.title}
+            sandbox="allow-scripts allow-same-origin"
+          />
+        ) : (
+          <div className="absolute inset-0 flex items-center justify-center bg-gray-50 dark:bg-gray-900">
+             <div className="animate-pulse flex flex-col items-center gap-2">
+                <div className="h-5 w-5 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
+                <span className="text-sm text-gray-500">Loading visualization...</span>
+             </div>
+          </div>
+        )}
       </div>
     </div>
   );
