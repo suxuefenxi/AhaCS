@@ -1,4 +1,4 @@
-# 计算机科学可视化学习平台 (CS Visualization)
+# AhaCS
 
 > **基于 AI 生成的交互式学习资源**
 > 

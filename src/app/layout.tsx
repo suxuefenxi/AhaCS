@@ -16,7 +16,7 @@ const jetbrains = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'CS Visualization Learning',
+  title: 'AhaCS',
   description: 'AI-generated interactive visualizations for Computer Science topics',
 };
 

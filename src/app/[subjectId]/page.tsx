@@ -1,8 +1,16 @@
-import { getSubject } from '@/lib/data';
+import { getSubject, getSubjects } from '@/lib/data';
 import Link from 'next/link';
 import { ArrowLeft, PlayCircle, Lock } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { cn } from '@/lib/utils';
+
+// 必须添加此函数，告诉 Next.js 在构建时生成哪些静态页面
+export async function generateStaticParams() {
+  const subjects = await getSubjects();
+  return subjects.map((subject) => ({
+    subjectId: subject.id,
+  }));
+}
 
 export default async function SubjectPage({ params }: { params: Promise<{ subjectId: string }> }) {
   const { subjectId } = await params;

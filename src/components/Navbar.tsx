@@ -7,10 +7,10 @@ export default function Navbar() {
       <div className="container mx-auto flex h-16 items-center justify-between px-4 max-w-7xl">
         <Link href="/" className="flex items-center gap-2 transition-opacity hover:opacity-80">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 text-white font-bold font-mono text-sm shadow-indigo-500/20 shadow-lg">
-            CV
+            AC
           </div>
           <span className="text-lg font-bold tracking-tight text-slate-900 dark:text-white font-sans hidden sm:inline-block">
-            CS Visualization
+            AhaCS
           </span>
         </Link>
         

@@ -6,9 +6,6 @@ import { ChevronRight, Maximize2, Minimize2, ChevronDown, ChevronUp } from 'luci
 import { CopyButton } from '@/components/CopyButton';
 import { Topic, Subject } from '@/types';
 import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button'; // Assuming button exists, if not using standard button
-// If Button doesn't exist, I will use standard html <button> with classes. I'll check Button existence later or just use standard div/button.
-// Based on previous interaction, ui/button didn't exist. So I will use button.
 
 interface VisualizationViewProps {
   topic: Topic;
