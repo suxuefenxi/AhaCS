@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mip-Splatting 第1课：什么是3D高斯</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0e17;
+    color: #e0e6f0;
+    font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  #topbar {
+    position: fixed; top: 0; left: 0; right: 0;
+    height: 52px;
+    background: linear-gradient(135deg, #0d1321, #1a1a3e);
+    border-bottom: 1px solid #2a2a5a;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 24px;
+    z-index: 1000;
+    box-shadow: 0 2px 20px rgba(0,0,0,0.5);
+  }
+  #topbar .course-title {
+    font-size: 16px; font-weight: 700;
+    background: linear-gradient(90deg, #60a5fa, #a78bfa);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  #topbar .page-info {
+    font-size: 13px; color: #8892a8;
+  }
+
+  #main {
+    position: fixed;
+    top: 52px; bottom: 56px; left: 0; right: 0;
+    display: flex;
+  }
+
+  #left-panel {
+    flex: 1; min-width: 0;
+    position: relative;
+    border-right: 1px solid #1e2540;
+  }
+  #three-container {
+    width: 100%; height: 100%;
+  }
+  #viz-label {
+    position: absolute; top: 12px; left: 16px;
+    font-size: 12px; color: #6b7999;
+    background: rgba(10,14,23,0.85);
+    padding: 4px 12px; border-radius: 6px;
+    border: 1px solid #1e2540;
+    pointer-events: none;
+  }
+
+  #controls {
+    position: absolute; bottom: 16px; left: 16px; right: 16px;
+    background: rgba(13,19,33,0.92);
+    border: 1px solid #2a2f4a;
+    border-radius: 12px;
+    padding: 14px 18px;
+    backdrop-filter: blur(10px);
+  }
+  #controls h3 {
+    font-size: 12px; color: #60a5fa; margin-bottom: 10px;
+    text-transform: uppercase; letter-spacing: 1px;
+  }
+  .ctrl-row {
+    display: flex; align-items: center; margin-bottom: 8px;
+    gap: 10px;
+  }
+  .ctrl-row:last-child { margin-bottom: 0; }
+  .ctrl-row label {
+    font-size: 12px; color: #8892a8; width: 90px; flex-shrink: 0;
+    text-align: right;
+  }
+  .ctrl-row input[type="range"] {
+    flex: 1;
+    -webkit-appearance: none; appearance: none;
+    height: 4px; border-radius: 2px;
+    background: #1e2540;
+    outline: none;
+  }
+  .ctrl-row input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 14px; height: 14px; border-radius: 50%;
+    background: #60a5fa; cursor: pointer;
+    box-shadow: 0 0 6px rgba(96,165,250,0.5);
+  }
+  .ctrl-row .val {
+    font-size: 12px; color: #a78bfa; width: 44px;
+    text-align: center; font-family: 'Courier New', monospace;
+  }
+
+  #right-panel {
+    width: 440px; flex-shrink: 0;
+    overflow-y: auto;
+    padding: 28px 24px;
+    background: #0d1020;
+    scrollbar-width: thin;
+    scrollbar-color: #2a2f4a transparent;
+  }
+  #right-panel::-webkit-scrollbar { width: 5px; }
+  #right-panel::-webkit-scrollbar-thumb { background: #2a2f4a; border-radius: 3px; }
+
+  .page { display: none; }
+  .page.active { display: block; animation: fadeSlideIn 0.5s ease; }
+  @keyframes fadeSlideIn {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .page h2 {
+    font-size: 22px; font-weight: 700; margin-bottom: 6px;
+    background: linear-gradient(90deg, #60a5fa, #c084fc);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .page .subtitle {
+    font-size: 13px; color: #6b7999; margin-bottom: 20px;
+    padding-bottom: 16px; border-bottom: 1px solid #1a1e30;
+  }
+  .page p, .page li {
+    font-size: 14px; line-height: 1.85; color: #c0c8dc;
+    margin-bottom: 12px;
+  }
+  .page ul, .page ol { padding-left: 20px; }
+  .page li { margin-bottom: 6px; }
+
+  .highlight-box {
+    background: linear-gradient(135deg, rgba(96,165,250,0.08), rgba(167,139,250,0.08));
+    border: 1px solid #2a3a6a;
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin: 16px 0;
+  }
+  .highlight-box .label {
+    font-size: 11px; color: #60a5fa; text-transform: uppercase;
+    letter-spacing: 1px; margin-bottom: 8px; font-weight: 600;
+  }
+
+  .formula-block {
+    background: rgba(20,20,40,0.8);
+    border: 1px solid #2a2f5a;
+    border-radius: 10px;
+    padding: 18px;
+    margin: 16px 0;
+    text-align: center;
+    overflow-x: auto;
+  }
+
+  .step-indicator {
+    display: flex; gap: 6px; margin-bottom: 16px;
+  }
+  .step-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #1e2540; transition: all 0.3s;
+  }
+  .step-dot.active { background: #60a5fa; box-shadow: 0 0 8px rgba(96,165,250,0.5); }
+  .step-dot.done { background: #a78bfa; }
+
+  .key-point {
+    background: rgba(250,204,21,0.08);
+    border-left: 3px solid #facc15;
+    padding: 10px 14px;
+    border-radius: 0 8px 8px 0;
+    margin: 14px 0;
+    font-size: 13px;
+    color: #e0d8a8;
+  }
+
+  .analogy {
+    background: rgba(52,211,153,0.08);
+    border-left: 3px solid #34d399;
+    padding: 10px 14px;
+    border-radius: 0 8px 8px 0;
+    margin: 14px 0;
+    font-size: 13px;
+    color: #a8e0cc;
+  }
+
+  #bottombar {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    height: 56px;
+    background: linear-gradient(135deg, #0d1321, #1a1a3e);
+    border-top: 1px solid #2a2a5a;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 24px;
+    z-index: 1000;
+  }
+  .nav-btn {
+    display: flex; align-items: center; gap: 8px;
+    background: rgba(96,165,250,0.1);
+    border: 1px solid #2a3a6a;
+    color: #60a5fa; font-size: 13px; font-weight: 600;
+    padding: 8px 20px; border-radius: 8px;
+    cursor: pointer; transition: all 0.2s;
+    font-family: inherit;
+  }
+  .nav-btn:hover {
+    background: rgba(96,165,250,0.2);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(96,165,250,0.2);
+  }
+  .nav-btn:disabled {
+    opacity: 0.3; cursor: not-allowed;
+    transform: none; box-shadow: none;
+  }
+  .nav-btn:disabled:hover { background: rgba(96,165,250,0.1); }
+
+  #progress-wrap {
+    flex: 1; margin: 0 24px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  #progress-bar-bg {
+    flex: 1; height: 4px; background: #1a1e30;
+    border-radius: 2px; overflow: hidden;
+  }
+  #progress-bar-fill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, #60a5fa, #a78bfa);
+    border-radius: 2px;
+    transition: width 0.4s ease;
+  }
+  #progress-text {
+    font-size: 12px; color: #6b7999; white-space: nowrap;
+  }
+
+  .viz-hint {
+    position: absolute; bottom: 200px; left: 50%;
+    transform: translateX(-50%);
+    font-size: 11px; color: #4a5568;
+    background: rgba(10,14,23,0.8);
+    padding: 4px 12px; border-radius: 20px;
+    pointer-events: none;
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 0.5; }
+    50% { opacity: 1; }
+  }
+
+  @media (max-width: 900px) {
+    #main { flex-direction: column; }
+    #left-panel { height: 50%; border-right: none; border-bottom: 1px solid #1e2540; }
+    #right-panel { width: 100%; height: 50%; }
+  }
+</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+</head>
+<body>
+
+<div id="topbar">
+  <div class="course-title">📐 Mip-Splatting 交互教学 · 第1课</div>
+  <div class="page-info" id="page-info">Page 1 / 7</div>
+</div>
+
+<div id="main">
+  <div id="left-panel">
+    <div id="three-container"></div>
+    <div id="viz-label">🎯 3D 高斯可视化 · 拖拽旋转 · 滚轮缩放</div>
+    <div class="viz-hint">🖱️ 拖拽旋转 · 滚轮缩放</div>
+
+    <div id="controls">
+      <h3>⚙ 参数控制</h3>
+      <div class="ctrl-row">
+        <label>Scale X (σ₁)</label>
+        <input type="range" id="sx" min="0.1" max="3.0" step="0.05" value="1.0">
+        <span class="val" id="sx-val">1.00</span>
+      </div>
+      <div class="ctrl-row">
+        <label>Scale Y (σ₂)</label>
+        <input type="range" id="sy" min="0.1" max="3.0" step="0.05" value="1.0">
+        <span class="val" id="sy-val">1.00</span>
+      </div>
+      <div class="ctrl-row">
+        <label>Scale Z (σ₃)</label>
+        <input type="range" id="sz" min="0.1" max="3.0" step="0.05" value="1.0">
+        <span class="val" id="sz-val">1.00</span>
+      </div>
+      <div class="ctrl-row">
+        <label>Rotation X</label>
+        <input type="range" id="rx" min="-180" max="180" step="1" value="0">
+        <span class="val" id="rx-val">0°</span>
+      </div>
+      <div class="ctrl-row">
+        <label>Rotation Y</label>
+        <input type="range" id="ry" min="-180" max="180" step="1" value="0">
+        <span class="val" id="ry-val">0°</span>
+      </div>
+      <div class="ctrl-row">
+        <label>Rotation Z</label>
+        <input type="range" id="rz" min="-180" max="180" step="1" value="0">
+        <span class="val" id="rz-val">0°</span>
+      </div>
+      <div class="ctrl-row">
+        <label>不透明度 α</label>
+        <input type="range" id="opacity" min="0.05" max="1.0" step="0.05" value="0.6">
+        <span class="val" id="opacity-val">0.60</span>
+      </div>
+      <div class="ctrl-row">
+        <label>等值面 σ</label>
+        <input type="range" id="iso" min="0.5" max="3.0" step="0.1" value="1.5">
+        <span class="val" id="iso-val">1.5σ</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="right-panel">
+
+    <!-- Page 1 -->
+    <div class="page active" id="page-1">
+      <div class="step-indicator">
+        <div class="step-dot active"></div>
+        <div class="step-dot"></div><div class="step-dot"></div>
+        <div class="step-dot"></div><div class="step-dot"></div>
+        <div class="step-dot"></div><div class="step-dot"></div>
+      </div>
+      <h2>🌌 3D高斯：构建世界的基本粒子</h2>
+      <div class="subtitle">Lesson 1 · 从一个"软球"开始理解3D高斯</div>
+
+      <div class="analogy">
+        💡 <strong>类比</strong>：想象你向平静的水面扔一颗石子，水波从中心向外扩散，中心最高、越远越低——这就是二维高斯。现在把它扩展到三维空间，就变成了一个"密度从中心向外衰减的软球"。
+      </div>
+
+      <p>在 <strong>3D Gaussian Splatting (3DGS)</strong> 中，整个三维场景由成千上万个这样的"软球"组成。每个软球就是一个 <strong>3D高斯函数</strong>。</p>
+
+      <div class="highlight-box">
+        <div class="label">本课目标</div>
+        <p>理解一个3D高斯的完整数学描述：它由什么参数控制？这些参数如何影响它的形状？</p>
+      </div>
+
+      <p>👈 左侧已经显示了一个3D高斯。试着 <strong>拖拽旋转</strong> 看看它的立体结构，然后点击 <strong>下一页</strong> 继续。</p>
+    </div>
+
+    <!-- Page 2 -->
+    <div class="page" id="page-2">
+      <div class="step-indicator">
+        <div class="step-dot done"></div>
+        <div class="step-dot active"></div><div class="step-dot"></div>
+        <div class="step-dot"></div><div class="step-dot"></div>
+        <div class="step-dot"></div><div class="step-dot"></div>
+      </div>
+      <h2>📍 均值 μ：高斯在哪里？</h2>
+      <div class="subtitle">参数1 · 位置 (Mean)</div>
+
+      <p>每个3D高斯首先需要一个<strong>中心位置</strong>，即均值向量：</p>
+
+      <div class="formula-block" id="f2a">$$\boldsymbol{\mu} = \begin{pmatrix} \mu_x \\ \mu_y \\ \mu_z \end{pmatrix} \in \mathbb{R}^3$$</div>
+
+      <p>这就是高斯密度最大的那个点——"软球"最亮的中心。</p>
+
+      <div class="analogy">
+        💡 <strong>类比</strong>：就像你在地图上标一个大头钉📌，<span class="k">$\boldsymbol{\mu}$</span> 就是这个钉子的位置。
+      </div>
+
+      <div class="key-point">
+        🔑 在 3DGS 中，场景重建就是通过优化找到每个高斯的最佳位置，让它们共同拼出整个三维世界。
+      </div>
+
+      <p>左侧可视化中，<strong>白色十字</strong> 标记的就是均值的位置（当前在原点）。接下来我们看更有趣的参数——形状。</p>
+    </div>
+
+    <!-- Page 3 -->
+    <div class="page" id="page-3">
+      <div class="step-indicator">
+        <div class="step-dot done"></div><div class="step-dot done"></div>
+        <div class="step-dot active"></div>
+        <div class="step-dot"></div><div class="step-dot"></div>
+        <div class="step-dot"></div><div class="step-dot"></div>
+      </div>
+      <h2>🔮 协方差矩阵 Σ：高斯的形状</h2>
+      <div class="subtitle">参数2 · 形状与朝向 (Covariance Matrix)</div>
+
+      <p>高斯的形状由一个 3×3 <strong>协方差矩阵</strong> 控制：</p>
+
+      <div class="formula-block">$$\boldsymbol{\Sigma} = \begin{pmatrix} \sigma_{xx} & \sigma_{xy} & \sigma_{xz} \\ \sigma_{xy} & \sigma_{yy} & \sigma_{yz} \\ \sigma_{xz} & \sigma_{yz} & \sigma_{zz} \end{pmatrix}$$</div>
+
+      <p>这个矩阵必须是<strong>半正定</strong>的（保证概率密度合理）。直觉上：</p>
+
+      <ul>
+        <li><strong>对角线</strong>：各轴方向的"胖瘦"</li>
+        <li><strong>非对角线</strong>：各轴之间的相关性，决定椭球的"倾斜"</li>
+      </ul>
+
+      <div class="key-point">
+        🔑 <strong>动手试试！</strong> 调节左侧的 Scale X/Y/Z 滑块，观察椭球如何变化。当三个scale相等时是球，不等时是椭球。
+      </div>
+
+      <p>但直接优化6个矩阵元素容易破坏半正定性。3DGS 有更聪明的参数化方式——下一页揭晓。</p>
+    </div>
+
+    <!-- Page 4 -->
+    <div class="page" id="page-4">
+      <div class="step-indicator">
+        <div class="step-dot done"></div><div class="step-dot done"></div>
+        <div class="step-dot done"></div>
+        <div class="step-dot active"></div><div class="step-dot"></div>
+        <div class="step-dot"></div><div class="step-dot"></div>
+      </div>
+      <h2>🧩 分解 Σ = R S Sᵀ Rᵀ</h2>
+      <div class="subtitle">参数化技巧 · 用旋转+缩放代替矩阵</div>
+
+      <p>3DGS 将协方差矩阵分解为：</p>
+
+      <div class="formula-block">$$\boldsymbol{\Sigma} = \mathbf{R}\, \mathbf{S}\, \mathbf{S}^T \mathbf{R}^T$$</div>
+
+      <p>其中：</p>
+      <ul>
+        <li><strong>S = diag(s₁, s₂, s₃)</strong>：<strong>缩放矩阵</strong>，控制三个主轴的长度</li>
+        <li><strong>R</strong>：<strong>旋转矩阵</strong>（由四元数 q 表示），控制椭球朝向</li>
+      </ul>
+
+      <div class="analogy">
+        💡 <strong>类比</strong>：先揉一个球（单位球），拉长/压扁成椭球（S），再旋转到你想要的角度（R）。
+      </div>
+
+      <div class="highlight-box">
+        <div class="label">为什么这样做？</div>
+        <p>这种分解 <strong>天然保证 Σ 半正定</strong>（因为 SSᵀ 一定半正定，旋转不改变正定性）。优化时只需调整 s₁, s₂, s₃ 和四元数 q，共7个标量。</p>
+      </div>
+
+      <div class="key-point">
+        🔑 <strong>动手试试！</strong> 调节 Rotation X/Y/Z 滑块，观察椭球如何旋转但保持形状不变。再改 Scale，形状变但旋转不变。这就是 S-R 分解的独立性。
+      </div>
+    </div>
+
+    <!-- Page 5 -->
+    <div class="page" id="page-5">
+      <div class="step-indicator">
+        <div class="step-dot done"></div><div class="step-dot done"></div>
+        <div class="step-dot done"></div><div class="step-dot done"></div>
+        <div class="step-dot active"></div>
+        <div class="step-dot"></div><div class="step-dot"></div>
+      </div>
+      <h2>📐 完整的3D高斯公式</h2>
+      <div class="subtitle">把所有参数放在一起</div>
+
+      <p>一个3D高斯函数在空间点 x 处的密度值为：</p>
+
+      <div class="formula-block">$$G(\mathbf{x}) = \exp\!\left( -\frac{1}{2} (\mathbf{x} - \boldsymbol{\mu})^T \boldsymbol{\Sigma}^{-1} (\mathbf{x} - \boldsymbol{\mu}) \right)$$</div>
+
+      <p>展开各部分：</p>
+
+      <ul>
+        <li><strong>x − μ</strong>：从中心到查询点的偏移向量</li>
+        <li><strong>Σ⁻¹</strong>：协方差的逆矩阵，作为"距离度量"</li>
+        <li><strong>指数函数</strong>：让密度从中心到边缘<strong>平滑衰减</strong></li>
+      </ul>
+
+      <div class="highlight-box">
+        <div class="label">等值面的含义</div>
+        <p>当马氏距离等于常数 c 时，所有满足条件的点构成一个椭球面。左侧显示的就是 c = 1.5σ 的等值面。调节<strong>"等值面 σ"</strong>滑块试试！</p>
+      </div>
+
+      <div class="key-point">
+        🔑 c=1σ 包含约 68% 的密度，c=2σ 包含约 95%，c=3σ 包含约 99.7%。
+      </div>
+    </div>
+
+    <!-- Page 6 -->
+    <div class="page" id="page-6">
+      <div class="step-indicator">
+        <div class="step-dot done"></div><div class="step-dot done"></div>
+        <div class="step-dot done"></div><div class="step-dot done"></div>
+        <div class="step-dot done"></div>
+        <div class="step-dot active"></div><div class="step-dot"></div>
+      </div>
+      <h2>🎨 一个完整的3D高斯有哪些属性？</h2>
+      <div class="subtitle">超越形状 · 颜色与不透明度</div>
+
+      <p>在3DGS中，每个高斯不仅有几何属性，还有<strong>外观属性</strong>：</p>
+
+      <div class="highlight-box">
+        <div class="label">完整属性列表</div>
+        <ul>
+          <li>📍 <strong>位置</strong> μ ∈ ℝ³（3个参数）</li>
+          <li>📏 <strong>缩放</strong> s ∈ ℝ³（3个参数）</li>
+          <li>🔄 <strong>旋转</strong> q ∈ ℝ⁴（四元数，4个参数）</li>
+          <li>🫧 <strong>不透明度</strong> α ∈ [0,1]（1个参数）</li>
+          <li>🎨 <strong>颜色</strong>：球谐函数系数（SH），用于视角相关的颜色（最高48个参数）</li>
+        </ul>
+      </div>
+
+      <p>调节左侧的 <strong>"不透明度 α"</strong> 滑块：</p>
+      <ul>
+        <li>α → 0：高斯几乎透明</li>
+        <li>α → 1：高斯完全不透明</li>
+      </ul>
+
+      <div class="analogy">
+        💡 <strong>类比</strong>：每个3D高斯就像一团彩色的雾——它有位置、形状、浓度（不透明度）和颜色。成千上万团这样的"雾"叠加在一起，就构成了照片级真实的3D场景。
+      </div>
+    </div>
+
+    <!-- Page 7 -->
+    <div class="page" id="page-7">
+      <div class="step-indicator">
+        <div class="step-dot done"></div><div class="step-dot done"></div>
+        <div class="step-dot done"></div><div class="step-dot done"></div>
+        <div class="step-dot done"></div><div class="step-dot done"></div>
+        <div class="step-dot active"></div>
+      </div>
+      <h2>✅ 本课小结</h2>
+      <div class="subtitle">第1课回顾与下节预告</div>
+
+      <div class="highlight-box">
+        <div class="label">核心知识点回顾</div>
+        <ol>
+          <li style="margin-bottom: 8px;">3D高斯是一个<strong>中心密度最高、向外平滑衰减</strong>的"软椭球"</li>
+          <li style="margin-bottom: 8px;">由 <strong>均值 μ</strong>（位置）和 <strong>协方差 Σ</strong>（形状）完全确定</li>
+          <li style="margin-bottom: 8px;">Σ 通过 R·S·Sᵀ·Rᵀ 分解，保证半正定</li>
+          <li style="margin-bottom: 8px;">每个高斯还携带 <strong>不透明度 α</strong> 和 <strong>颜色</strong>（球谐系数）</li>
+        </ol>
+      </div>
+
+      <div class="formula-block">
+        $$G(\mathbf{x}) = \exp\!\left( -\frac{1}{2} (\mathbf{x} - \boldsymbol{\mu})^T \boldsymbol{\Sigma}^{-1} (\mathbf{x} - \boldsymbol{\mu}) \right)$$
+        <br>
+        $$\boldsymbol{\Sigma} = \mathbf{R}\,\mathbf{S}\,\mathbf{S}^T\,\mathbf{R}^T$$
+      </div>
+
+      <div class="key-point">
+        🔮 <strong>下节预告</strong>：我们知道了一个3D高斯的样子，但它怎么变成屏幕上的像素？第2课将讲解 <strong>3D高斯 → 2D投影 (Splatting)</strong>，这是渲染的关键步骤。
+      </div>
+
+      <p style="text-align: center; margin-top: 24px; color: #6b7999; font-size: 13px;">
+        🎉 恭喜完成第1课！
+      </p>
+    </div>
+
+  </div>
+</div>
+
+<div id="bottombar">
+  <button class="nav-btn" id="prev-btn" disabled>
+    <span>◀</span> 上一页
+  </button>
+  <div id="progress-wrap">
+    <div id="progress-bar-bg">
+      <div id="progress-bar-fill"></div>
+    </div>
+    <span id="progress-text">1 / 7</span>
+  </div>
+  <button class="nav-btn" id="next-btn">
+    下一页 <span>▶</span>
+  </button>
+</div>
+
+<!-- 使用 importmap 解决模块导入问题 -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.157.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.157.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// =============================================
+// 分页导航
+// =============================================
+const TOTAL_PAGES = 7;
+let currentPage = 1;
+
+const pages = document.querySelectorAll('.page');
+const prevBtn = document.getElementById('prev-btn');
+const nextBtn = document.getElementById('next-btn');
+const progressFill = document.getElementById('progress-bar-fill');
+const progressText = document.getElementById('progress-text');
+const pageInfo = document.getElementById('page-info');
+
+function showPage(n) {
+  currentPage = Math.max(1, Math.min(n, TOTAL_PAGES));
+  pages.forEach((p, i) => {
+    p.classList.toggle('active', i === currentPage - 1);
+  });
+  prevBtn.disabled = currentPage === 1;
+  nextBtn.disabled = currentPage === TOTAL_PAGES;
+  const pct = (currentPage / TOTAL_PAGES) * 100;
+  progressFill.style.width = pct + '%';
+  progressText.textContent = currentPage + ' / ' + TOTAL_PAGES;
+  pageInfo.textContent = 'Page ' + currentPage + ' / ' + TOTAL_PAGES;
+}
+
+prevBtn.addEventListener('click', () => showPage(currentPage - 1));
+nextBtn.addEventListener('click', () => showPage(currentPage + 1));
+
+document.addEventListener('keydown', (e) => {
+  // 不要在拖拽3D时干扰
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+    e.preventDefault(); showPage(currentPage + 1);
+  }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+    e.preventDefault(); showPage(currentPage - 1);
+  }
+});
+
+// =============================================
+// Three.js 场景
+// =============================================
+let scene, camera, renderer, controls;
+let gaussianMesh, wireframeMesh, innerMesh;
+let axisLines = [];
+let densityParticles;
+
+const container = document.getElementById('three-container');
+
+function initThree() {
+  scene = new THREE.Scene();
+
+  camera = new THREE.PerspectiveCamera(
+    50, container.clientWidth / container.clientHeight, 0.1, 100
+  );
+  camera.position.set(3.5, 2.5, 4.0);
+
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(container.clientWidth, container.clientHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setClearColor(0x0a0e17, 1);
+  container.appendChild(renderer.domElement);
+
+  controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.autoRotate = true;
+  controls.autoRotateSpeed = 0.5;
+
+  // 灯光
+  scene.add(new THREE.AmbientLight(0x404060, 0.6));
+  const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+  dirLight.position.set(5, 5, 5);
+  scene.add(dirLight);
+  const dirLight2 = new THREE.DirectionalLight(0x6088ff, 0.4);
+  dirLight2.position.set(-3, 2, -3);
+  scene.add(dirLight2);
+
+  // 网格地面
+  const grid = new THREE.GridHelper(8, 16, 0x1a2040, 0x131830);
+  grid.position.y = -0.01;
+  scene.add(grid);
+
+  createAxes();
+  createGaussian();
+  createCenterMarker();
+  createDensityParticles();
+
+  window.addEventListener('resize', onResize);
+}
+
+function createAxes() {
+  const axisLen = 3.2;
+  const colors = [0xff6666, 0x66ff66, 0x6688ff];
+  const names = ['X', 'Y', 'Z'];
+  const dirs = [
+    new THREE.Vector3(1, 0, 0),
+    new THREE.Vector3(0, 1, 0),
+    new THREE.Vector3(0, 0, 1)
+  ];
+
+  dirs.forEach((dir, i) => {
+    // 轴线
+    const geo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, 0),
+      dir.clone().multiplyScalar(axisLen)
+    ]);
+    const mat = new THREE.LineBasicMaterial({
+      color: colors[i], transparent: true, opacity: 0.5
+    });
+    scene.add(new THREE.Line(geo, mat));
+
+    // 箭头
+    const coneGeo = new THREE.ConeGeometry(0.04, 0.15, 8);
+    const coneMat = new THREE.MeshBasicMaterial({
+      color: colors[i], transparent: true, opacity: 0.7
+    });
+    const cone = new THREE.Mesh(coneGeo, coneMat);
+    const endPos = dir.clone().multiplyScalar(axisLen);
+    cone.position.copy(endPos);
+    if (i === 0) cone.rotation.z = -Math.PI / 2;
+    if (i === 2) cone.rotation.x = Math.PI / 2;
+    scene.add(cone);
+
+    // 轴标签
+    const canvas = document.createElement('canvas');
+    canvas.width = 64; canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    ctx.font = 'bold 40px Arial';
+    ctx.fillStyle = '#' + colors[i].toString(16).padStart(6, '0');
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(names[i], 32, 32);
+    const tex = new THREE.CanvasTexture(canvas);
+    const spriteMat = new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.8 });
+    const sprite = new THREE.Sprite(spriteMat);
+    sprite.position.copy(dir.clone().multiplyScalar(axisLen + 0.3));
+    sprite.scale.set(0.3, 0.3, 0.3);
+    scene.add(sprite);
+  });
+}
+
+function createGaussian() {
+  const sphereGeo = new THREE.SphereGeometry(1, 64, 48);
+
+  // 主体半透明椭球
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: 0x60a5fa,
+    transparent: true,
+    opacity: 0.35,
+    roughness: 0.3,
+    metalness: 0.1,
+    clearcoat: 0.3,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  gaussianMesh = new THREE.Mesh(sphereGeo, mat);
+  scene.add(gaussianMesh);
+
+  // 线框
+  const wireMat = new THREE.MeshBasicMaterial({
+    color: 0xa78bfa,
+    wireframe: true,
+    transparent: true,
+    opacity: 0.12,
+  });
+  wireframeMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 48), wireMat);
+  scene.add(wireframeMesh);
+
+  // 内层等值面
+  const innerMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf0abfc,
+    transparent: true,
+    opacity: 0.15,
+    roughness: 0.5,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  innerMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), innerMat);
+  scene.add(innerMesh);
+
+  // 主轴方向线
+  const axColors = [0xff6666, 0x66ff66, 0x6688ff];
+  for (let i = 0; i < 3; i++) {
+    const points = [new THREE.Vector3(), new THREE.Vector3()];
+    const lGeo = new THREE.BufferGeometry().setFromPoints(points);
+    const lMat = new THREE.LineBasicMaterial({
+      color: axColors[i], transparent: true, opacity: 0.8
+    });
+    const line = new THREE.Line(lGeo, lMat);
+    scene.add(line);
+    axisLines.push(line);
+  }
+}
+
+function createCenterMarker() {
+  const crossSize = 0.12;
+  const crossMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
+  const directions = [
+    [new THREE.Vector3(-crossSize, 0, 0), new THREE.Vector3(crossSize, 0, 0)],
+    [new THREE.Vector3(0, -crossSize, 0), new THREE.Vector3(0, crossSize, 0)],
+    [new THREE.Vector3(0, 0, -crossSize), new THREE.Vector3(0, 0, crossSize)],
+  ];
+  const group = new THREE.Group();
+  directions.forEach(d => {
+    const g = new THREE.BufferGeometry().setFromPoints(d);
+    group.add(new THREE.Line(g, crossMat));
+  });
+
+  const dotGeo = new THREE.SphereGeometry(0.03, 12, 12);
+  const dotMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  group.add(new THREE.Mesh(dotGeo, dotMat));
+  scene.add(group);
+}
+
+function createDensityParticles() {
+  const count = 3000;
+  const positions = new Float32Array(count * 3);
+  const colors = new Float32Array(count * 3);
+
+  for (let i = 0; i < count; i++) {
+    // Box-Muller变换生成高斯分布点
+    const u1 = Math.random(), u2 = Math.random();
+    const r = Math.sqrt(-2 * Math.log(Math.max(u1, 1e-10)));
+    const t = 2 * Math.PI * u2;
+    const x = r * Math.cos(t);
+    const y = r * Math.sin(t);
+    const u3 = Math.random(), u4 = Math.random();
+    const r2 = Math.sqrt(-2 * Math.log(Math.max(u3, 1e-10)));
+    const z = r2 * Math.cos(2 * Math.PI * u4);
+
+    positions[i * 3] = x * 0.5;
+    positions[i * 3 + 1] = y * 0.5;
+    positions[i * 3 + 2] = z * 0.5;
+
+    const dist = Math.sqrt(x * x + y * y + z * z);
+    const density = Math.exp(-0.5 * dist * dist);
+
+    colors[i * 3] = 0.37 + density * 0.5;
+    colors[i * 3 + 1] = 0.53 + density * 0.3;
+    colors[i * 3 + 2] = 0.98;
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+  const material = new THREE.PointsMaterial({
+    size: 0.03,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.6,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    sizeAttenuation: true,
+  });
+
+  densityParticles = new THREE.Points(geometry, material);
+  scene.add(densityParticles);
+}
+
+function onResize() {
+  camera.aspect = container.clientWidth / container.clientHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(container.clientWidth, container.clientHeight);
+}
+
+// =============================================
+// 参数控制
+// =============================================
+const sliders = {
+  sx: document.getElementById('sx'),
+  sy: document.getElementById('sy'),
+  sz: document.getElementById('sz'),
+  rx: document.getElementById('rx'),
+  ry: document.getElementById('ry'),
+  rz: document.getElementById('rz'),
+  opacity: document.getElementById('opacity'),
+  iso: document.getElementById('iso'),
+};
+const valDisplays = {
+  sx: document.getElementById('sx-val'),
+  sy: document.getElementById('sy-val'),
+  sz: document.getElementById('sz-val'),
+  rx: document.getElementById('rx-val'),
+  ry: document.getElementById('ry-val'),
+  rz: document.getElementById('rz-val'),
+  opacity: document.getElementById('opacity-val'),
+  iso: document.getElementById('iso-val'),
+};
+
+function updateGaussian() {
+  const sx = parseFloat(sliders.sx.value);
+  const sy = parseFloat(sliders.sy.value);
+  const sz = parseFloat(sliders.sz.value);
+  const rxDeg = parseFloat(sliders.rx.value);
+  const ryDeg = parseFloat(sliders.ry.value);
+  const rzDeg = parseFloat(sliders.rz.value);
+  const alpha = parseFloat(sliders.opacity.value);
+  const isoLevel = parseFloat(sliders.iso.value);
+
+  valDisplays.sx.textContent = sx.toFixed(2);
+  valDisplays.sy.textContent = sy.toFixed(2);
+  valDisplays.sz.textContent = sz.toFixed(2);
+  valDisplays.rx.textContent = rxDeg + '°';
+  valDisplays.ry.textContent = ryDeg + '°';
+  valDisplays.rz.textContent = rzDeg + '°';
+  valDisplays.opacity.textContent = alpha.toFixed(2);
+  valDisplays.iso.textContent = isoLevel.toFixed(1) + 'σ';
+
+  const euler = new THREE.Euler(
+    THREE.MathUtils.degToRad(rxDeg),
+    THREE.MathUtils.degToRad(ryDeg),
+    THREE.MathUtils.degToRad(rzDeg),
+    'XYZ'
+  );
+
+  // 外层等值面
+  gaussianMesh.scale.set(sx * isoLevel, sy * isoLevel, sz * isoLevel);
+  gaussianMesh.rotation.copy(euler);
+  gaussianMesh.material.opacity = alpha * 0.5;
+
+  // 线框
+  wireframeMesh.scale.set(sx * isoLevel, sy * isoLevel, sz * isoLevel);
+  wireframeMesh.rotation.copy(euler);
+
+  // 内层 (约0.67倍，对应1σ)
+  innerMesh.scale.set(sx * 0.67, sy * 0.67, sz * 0.67);
+  innerMesh.rotation.copy(euler);
+  innerMesh.material.opacity = alpha * 0.25;
+
+  // 主轴方向线
+  const rotMat = new THREE.Matrix4().makeRotationFromEuler(euler);
+  const axisVecs = [
+    new THREE.Vector3(1, 0, 0),
+    new THREE.Vector3(0, 1, 0),
+    new THREE.Vector3(0, 0, 1),
+  ];
+  const scales = [sx, sy, sz];
+  axisVecs.forEach((v, i) => {
+    const rv = v.clone().applyMatrix4(rotMat);
+    const half = rv.multiplyScalar(scales[i] * isoLevel * 1.1);
+    const pos = axisLines[i].geometry.attributes.position;
+    pos.setXYZ(0, -half.x, -half.y, -half.z);
+    pos.setXYZ(1, half.x, half.y, half.z);
+    pos.needsUpdate = true;
+  });
+
+  // 粒子跟随变换
+  if (densityParticles) {
+    densityParticles.scale.set(sx, sy, sz);
+    densityParticles.rotation.copy(euler);
+  }
+}
+
+Object.values(sliders).forEach(s => {
+  s.addEventListener('input', updateGaussian);
+});
+
+// =============================================
+// 动画循环
+// =============================================
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+// =============================================
+// KaTeX 渲染
+// =============================================
+function loadKaTeX() {
+  const script1 = document.createElement('script');
+  script1.src = 'https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js';
+  script1.onload = () => {
+    const script2 = document.createElement('script');
+    script2.src = 'https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js';
+    script2.onload = () => {
+      renderAllMath();
+    };
+    document.head.appendChild(script2);
+  };
+  document.head.appendChild(script1);
+}
+
+function renderAllMath() {
+  if (typeof renderMathInElement === 'function') {
+    renderMathInElement(document.getElementById('right-panel'), {
+      delimiters: [
+        { left: '$$', right: '$$', display: true },
+        { left: '$', right: '$', display: false }
+      ],
+      throwOnError: false
+    });
+  }
+}
+
+// =============================================
+// 初始化
+// =============================================
+initThree();
+updateGaussian();
+animate();
+showPage(1);
+loadKaTeX();
+</script>
+</body>
+</html>

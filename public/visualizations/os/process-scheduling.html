@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>B+树可视化 - 数据库索引原理</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        .node {
+            transition: all 0.3s ease;
+        }
+        .node:hover {
+            transform: scale(1.05);
+        }
+        .leaf-link {
+            stroke-dasharray: 5, 5;
+            animation: dash 0.5s linear infinite;
+        }
+        @keyframes dash {
+            to { stroke-dashoffset: -10; }
+        }
+        .highlight {
+            animation: pulse 0.5s ease-in-out 3;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .tree-container {
+            min-height: 400px;
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 min-h-screen text-white">
+    <div class="container mx-auto px-4 py-8">
+        <!-- 标题 -->
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-bold bg-gradient-to-r from-cyan-400 to-purple-400 bg-clip-text text-transparent mb-2">
+                B+树可视化
+            </h1>
+            <p class="text-gray-400">理解数据库索引的核心数据结构</p>
+        </header>
+
+        <!-- 主要内容区 -->
+        <div class="grid lg:grid-cols-4 gap-6">
+            <!-- 左侧控制面板 -->
+            <div class="lg:col-span-1 space-y-4">
+                <!-- 操作面板 -->
+                <div class="bg-white/10 backdrop-blur rounded-xl p-4">
+                    <h3 class="text-lg font-semibold mb-4 text-cyan-400">🎮 操作面板</h3>
+                    
+                    <div class="space-y-3">
+                        <div>
+                            <label class="block text-sm text-gray-300 mb-1">输入数值</label>
+                            <input type="number" id="valueInput" 
+                                class="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 focus:border-cyan-400 focus:outline-none"
+                                placeholder="输入 1-999">
+                        </div>
+                        
+                        <button onclick="insertValue()" 
+                            class="w-full bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 rounded-lg py-2 font-medium transition">
+                            ➕ 插入
+                        </button>
+                        
+                        <button onclick="searchValue()" 
+                            class="w-full bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 rounded-lg py-2 font-medium transition">
+                            🔍 搜索
+                        </button>
+                        
+                        <button onclick="insertRandom()" 
+                            class="w-full bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600 rounded-lg py-2 font-medium transition">
+                            🎲 随机插入
+                        </button>
+                        
+                        <button onclick="resetTree()" 
+                            class="w-full bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-600 hover:to-orange-600 rounded-lg py-2 font-medium transition">
+                            🔄 重置
+                        </button>
+                    </div>
+                    
+                    <div class="mt-4">
+                        <label class="block text-sm text-gray-300 mb-1">阶数 (每个节点最多子节点数)</label>
+                        <select id="orderSelect" onchange="changeOrder()" 
+                            class="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 focus:border-cyan-400 focus:outline-none">
+                            <option value="3">3阶 (最多2个键)</option>
+                            <option value="4" selected>4阶 (最多3个键)</option>
+                            <option value="5">5阶 (最多4个键)</option>
+                            <option value="6">6阶 (最多5个键)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- 状态信息 -->
+                <div class="bg-white/10 backdrop-blur rounded-xl p-4">
+                    <h3 class="text-lg font-semibold mb-3 text-purple-400">📊 树状态</h3>
+                    <div class="space-y-2 text-sm">
+                        <div class="flex justify-between">
+                            <span class="text-gray-400">节点数量:</span>
+                            <span id="nodeCount" class="text-white font-mono">0</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-400">树高度:</span>
+                            <span id="treeHeight" class="text-white font-mono">0</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-400">叶子节点:</span>
+                            <span id="leafCount" class="text-white font-mono">0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 操作日志 -->
+                <div class="bg-white/10 backdrop-blur rounded-xl p-4">
+                    <h3 class="text-lg font-semibold mb-3 text-green-400">📝 操作日志</h3>
+                    <div id="logPanel" class="h-32 overflow-y-auto text-xs font-mono space-y-1">
+                        <div class="text-gray-400">等待操作...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右侧可视化和说明 -->
+            <div class="lg:col-span-3 space-y-6">
+                <!-- 可视化区域 -->
+                <div class="bg-white/10 backdrop-blur rounded-xl p-4">
+                    <h3 class="text-lg font-semibold mb-4 text-cyan-400">🌳 B+树结构</h3>
+                    <div class="tree-container overflow-x-auto">
+                        <svg id="treeSvg" class="w-full" style="min-width: 800px; height: 400px;"></svg>
+                    </div>
+                    <div class="flex items-center gap-6 mt-4 text-sm">
+                        <div class="flex items-center gap-2">
+                            <div class="w-4 h-4 bg-gradient-to-r from-blue-500 to-cyan-500 rounded"></div>
+                            <span class="text-gray-300">内部节点 (索引)</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <div class="w-4 h-4 bg-gradient-to-r from-green-500 to-emerald-500 rounded"></div>
+                            <span class="text-gray-300">叶子节点 (数据)</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <div class="w-8 h-0.5 bg-orange-400" style="border-style: dashed;"></div>
+                            <span class="text-gray-300">叶子链表指针</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- B+树特点说明 -->
+                <div class="grid md:grid-cols-2 gap-4">
+                    <div class="bg-white/10 backdrop-blur rounded-xl p-4">
+                        <h3 class="text-lg font-semibold mb-3 text-yellow-400">⭐ B+树特点</h3>
+                        <ul class="space-y-2 text-sm text-gray-300">
+                            <li class="flex items-start gap-2">
+                                <span class="text-green-400">✓</span>
+                                <span><strong>所有数据在叶子节点</strong>: 内部节点只存储索引键</span>
+                            </li>
+                            <li class="flex items-start gap-2">
+                                <span class="text-green-400">✓</span>
+                                <span><strong>叶子节点链表连接</strong>: 支持高效范围查询</span>
+                            </li>
+                            <li class="flex items-start gap-2">
+                                <span class="text-green-400">✓</span>
+                                <span><strong>平衡树结构</strong>: 所有叶子节点在同一层</span>
+                            </li>
+                            <li class="flex items-start gap-2">
+                                <span class="text-green-400">✓</span>
+                                <span><strong>高扇出</strong>: 减少磁盘I/O次数</span>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="bg-white/10 backdrop-blur rounded-xl p-4">
+                        <h3 class="text-lg font-semibold mb-3 text-pink-400">📈 vs B树对比</h3>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm">
+                                <thead>
+                                    <tr class="text-gray-400 border-b border-gray-600">
+                                        <th class="text-left py-2">特性</th>
+                                        <th class="text-center py-2">B树</th>
+                                        <th class="text-center py-2">B+树</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="text-gray-300">
+                                    <tr class="border-b border-gray-700">
+                                        <td class="py-2">数据位置</td>
+                                        <td class="text-center">所有节点</td>
+                                        <td class="text-center text-green-400">仅叶子</td>
+                                    </tr>
+                                    <tr class="border-b border-gray-700">
+                                        <td class="py-2">叶子链表</td>
+                                        <td class="text-center text-red-400">无</td>
+                                        <td class="text-center text-green-400">有</td>
+                                    </tr>
+                                    <tr class="border-b border-gray-700">
+                                        <td class="py-2">范围查询</td>
+                                        <td class="text-center">较慢</td>
+                                        <td class="text-center text-green-400">高效</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2">查询稳定性</td>
+                                        <td class="text-center">不稳定</td>
+                                        <td class="text-center text-green-400">稳定</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 时间复杂度 -->
+                <div class="bg-white/10 backdrop-blur rounded-xl p-4">
+                    <h3 class="text-lg font-semibold mb-3 text-orange-400">⏱️ 时间复杂度</h3>
+                    <div class="grid grid-cols-3 gap-4 text-center">
+                        <div class="bg-slate-800/50 rounded-lg p-3">
+                            <div class="text-2xl font-bold text-cyan-400">O(log n)</div>
+                            <div class="text-sm text-gray-400">搜索</div>
+                        </div>
+                        <div class="bg-slate-800/50 rounded-lg p-3">
+                            <div class="text-2xl font-bold text-green-400">O(log n)</div>
+                            <div class="text-sm text-gray-400">插入</div>
+                        </div>
+                        <div class="bg-slate-800/50 rounded-lg p-3">
+                            <div class="text-2xl font-bold text-purple-400">O(log n)</div>
+                            <div class="text-sm text-gray-400">删除</div>
+                        </div>
+                    </div>
+                    <p class="text-sm text-gray-400 mt-3 text-center">
+                        其中 n 为数据数量，log 的底数为树的阶数 m
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // B+树节点类
+        class BPlusTreeNode {
+            constructor(isLeaf = false) {
+                this.keys = [];
+                this.children = [];
+                this.isLeaf = isLeaf;
+                this.next = null; // 叶子节点的下一个指针
+                this.parent = null;
+            }
+        }
+
+        // B+树类
+        class BPlusTree {
+            constructor(order = 4) {
+                this.order = order;
+                this.root = new BPlusTreeNode(true);
+                this.minKeys = Math.ceil(order / 2) - 1;
+                this.maxKeys = order - 1;
+            }
+
+            // 搜索
+            search(key) {
+                let path = [];
+                let node = this.root;
+                
+                while (!node.isLeaf) {
+                    path.push({ node, key: null });
+                    let i = 0;
+                    while (i < node.keys.length && key >= node.keys[i]) {
+                        i++;
+                    }
+                    node = node.children[i];
+                }
+                
+                path.push({ node, key });
+                return { found: node.keys.includes(key), path, node };
+            }
+
+            // 插入
+            insert(key) {
+                let result = this.search(key);
+                if (result.found) {
+                    return { success: false, message: `键 ${key} 已存在` };
+                }
+
+                let leaf = result.node;
+                this._insertIntoLeaf(leaf, key);
+
+                if (leaf.keys.length > this.maxKeys) {
+                    this._splitNode(leaf);
+                }
+
+                return { success: true, message: `成功插入 ${key}` };
+            }
+
+            _insertIntoLeaf(leaf, key) {
+                let i = 0;
+                while (i < leaf.keys.length && leaf.keys[i] < key) {
+                    i++;
+                }
+                leaf.keys.splice(i, 0, key);
+            }
+
+            _splitNode(node) {
+                let mid = Math.ceil(node.keys.length / 2);
+                let newNode = new BPlusTreeNode(node.isLeaf);
+
+                if (node.isLeaf) {
+                    // 叶子节点分裂
+                    newNode.keys = node.keys.splice(mid);
+                    newNode.next = node.next;
+                    node.next = newNode;
+                    
+                    let promotedKey = newNode.keys[0];
+                    this._insertIntoParent(node, promotedKey, newNode);
+                } else {
+                    // 内部节点分裂
+                    let promotedKey = node.keys[mid];
+                    newNode.keys = node.keys.splice(mid + 1);
+                    node.keys.pop(); // 移除提升的键
+
+                    newNode.children = node.children.splice(mid + 1);
+                    newNode.children.forEach(child => child.parent = newNode);
+
+                    this._insertIntoParent(node, promotedKey, newNode);
+                }
+            }
+
+            _insertIntoParent(leftNode, key, rightNode) {
+                if (!leftNode.parent) {
+                    // 创建新根
+                    let newRoot = new BPlusTreeNode(false);
+                    newRoot.keys = [key];
+                    newRoot.children = [leftNode, rightNode];
+                    leftNode.parent = newRoot;
+                    rightNode.parent = newRoot;
+                    this.root = newRoot;
+                    return;
+                }
+
+                let parent = leftNode.parent;
+                rightNode.parent = parent;
+
+                let i = 0;
+                while (i < parent.keys.length && parent.keys[i] < key) {
+                    i++;
+                }
+                parent.keys.splice(i, 0, key);
+                parent.children.splice(i + 1, 0, rightNode);
+
+                if (parent.keys.length > this.maxKeys) {
+                    this._splitNode(parent);
+                }
+            }
+
+            // 获取统计信息
+            getStats() {
+                let nodeCount = 0;
+                let leafCount = 0;
+                let height = 0;
+
+                const traverse = (node, level) => {
+                    if (!node) return;
+                    nodeCount++;
+                    height = Math.max(height, level);
+                    
+                    if (node.isLeaf) {
+                        leafCount++;
+                    } else {
+                        node.children.forEach(child => traverse(child, level + 1));
+                    }
+                };
+
+                traverse(this.root, 1);
+                return { nodeCount, leafCount, height };
+            }
+        }
+
+        // 全局变量
+        // 根据页面下拉选择的阶数初始化树，这样页面选择不同阶数即可生效
+        let tree = new BPlusTree(parseInt(document.getElementById('orderSelect').value) || 4);
+        let highlightedNodes = [];
+
+        // 日志函数
+        function log(message, type = 'info') {
+            const panel = document.getElementById('logPanel');
+            const colors = {
+                info: 'text-cyan-400',
+                success: 'text-green-400',
+                error: 'text-red-400',
+                warning: 'text-yellow-400'
+            };
+            const time = new Date().toLocaleTimeString();
+            panel.innerHTML = `<div class="${colors[type]}">[${time}] ${message}</div>` + panel.innerHTML;
+        }
+
+        // 更新统计信息
+        function updateStats() {
+            const stats = tree.getStats();
+            document.getElementById('nodeCount').textContent = stats.nodeCount;
+            document.getElementById('treeHeight').textContent = stats.height;
+            document.getElementById('leafCount').textContent = stats.leafCount;
+        }
+
+        // 绘制树
+        function drawTree() {
+            const svg = document.getElementById('treeSvg');
+            svg.innerHTML = '';
+            
+            if (!tree.root || tree.root.keys.length === 0) {
+                svg.innerHTML = '<text x="50%" y="50%" text-anchor="middle" fill="#9ca3af" font-size="16">树为空，请插入数据</text>';
+                return;
+            }
+
+            // 计算节点位置
+            const levels = [];
+            const nodePositions = new Map();
+            
+            function calculatePositions(node, level, minX, maxX) {
+                if (!node) return;
+                
+                if (!levels[level]) levels[level] = [];
+                levels[level].push(node);
+                
+                const x = (minX + maxX) / 2;
+                const y = 50 + level * 80;
+                nodePositions.set(node, { x, y });
+                
+                if (!node.isLeaf && node.children.length > 0) {
+                    const childWidth = (maxX - minX) / node.children.length;
+                    node.children.forEach((child, i) => {
+                        calculatePositions(child, level + 1, minX + i * childWidth, minX + (i + 1) * childWidth);
+                    });
+                }
+            }
+            
+            const svgWidth = Math.max(800, tree.getStats().leafCount * 120);
+            svg.style.minWidth = svgWidth + 'px';
+            calculatePositions(tree.root, 0, 0, svgWidth);
+
+            // 绘制连接线
+            function drawEdges(node) {
+                if (!node || node.isLeaf) return;
+                
+                const pos = nodePositions.get(node);
+                node.children.forEach(child => {
+                    const childPos = nodePositions.get(child);
+                    if (childPos) {
+                        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                        line.setAttribute('x1', pos.x);
+                        line.setAttribute('y1', pos.y + 20);
+                        line.setAttribute('x2', childPos.x);
+                        line.setAttribute('y2', childPos.y - 20);
+                        line.setAttribute('stroke', '#6b7280');
+                        line.setAttribute('stroke-width', '2');
+                        svg.appendChild(line);
+                        drawEdges(child);
+                    }
+                });
+            }
+            drawEdges(tree.root);
+
+            // 绘制叶子节点链表
+            let prevLeaf = null;
+            function drawLeafLinks(node) {
+                if (!node) return;
+                if (node.isLeaf) {
+                    if (prevLeaf) {
+                        const prevPos = nodePositions.get(prevLeaf);
+                        const currPos = nodePositions.get(node);
+                        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                        line.setAttribute('x1', prevPos.x + 40);
+                        line.setAttribute('y1', prevPos.y);
+                        line.setAttribute('x2', currPos.x - 40);
+                        line.setAttribute('y2', currPos.y);
+                        line.setAttribute('stroke', '#f97316');
+                        line.setAttribute('stroke-width', '2');
+                        line.setAttribute('class', 'leaf-link');
+                        svg.appendChild(line);
+                    }
+                    prevLeaf = node;
+                } else {
+                    node.children.forEach(child => drawLeafLinks(child));
+                }
+            }
+            drawLeafLinks(tree.root);
+
+            // 绘制节点
+            function drawNode(node) {
+                if (!node) return;
+                
+                const pos = nodePositions.get(node);
+                const nodeWidth = Math.max(60, node.keys.length * 30 + 20);
+                const isHighlighted = highlightedNodes.includes(node);
+                
+                // 节点背景
+                const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+                rect.setAttribute('x', pos.x - nodeWidth / 2);
+                rect.setAttribute('y', pos.y - 18);
+                rect.setAttribute('width', nodeWidth);
+                rect.setAttribute('height', 36);
+                rect.setAttribute('rx', '8');
+                rect.setAttribute('class', 'node');
+                
+                if (node.isLeaf) {
+                    rect.setAttribute('fill', isHighlighted ? '#22c55e' : 'url(#leafGradient)');
+                } else {
+                    rect.setAttribute('fill', isHighlighted ? '#3b82f6' : 'url(#internalGradient)');
+                }
+                rect.setAttribute('stroke', isHighlighted ? '#fff' : 'rgba(255,255,255,0.3)');
+                rect.setAttribute('stroke-width', isHighlighted ? '3' : '1');
+                svg.appendChild(rect);
+
+                // 节点文本
+                const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                text.setAttribute('x', pos.x);
+                text.setAttribute('y', pos.y + 5);
+                text.setAttribute('text-anchor', 'middle');
+                text.setAttribute('fill', 'white');
+                text.setAttribute('font-size', '14');
+                text.setAttribute('font-weight', 'bold');
+                text.textContent = node.keys.join(' | ');
+                svg.appendChild(text);
+
+                if (!node.isLeaf) {
+                    node.children.forEach(child => drawNode(child));
+                }
+            }
+
+            // 添加渐变定义
+            const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+            defs.innerHTML = `
+                <linearGradient id="leafGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" style="stop-color:#10b981"/>
+                    <stop offset="100%" style="stop-color:#059669"/>
+                </linearGradient>
+                <linearGradient id="internalGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" style="stop-color:#3b82f6"/>
+                    <stop offset="100%" style="stop-color:#06b6d4"/>
+                </linearGradient>
+            `;
+            svg.appendChild(defs);
+            
+            drawNode(tree.root);
+            updateStats();
+        }
+
+        // 插入值
+        function insertValue() {
+            const input = document.getElementById('valueInput');
+            const value = parseInt(input.value);
+            
+            if (isNaN(value) || value < 1 || value > 999) {
+                log('请输入 1-999 之间的数字', 'error');
+                return;
+            }
+            
+            const result = tree.insert(value);
+            if (result.success) {
+                log(result.message, 'success');
+            } else {
+                log(result.message, 'warning');
+            }
+            
+            input.value = '';
+            highlightedNodes = [];
+            drawTree();
+        }
+
+        // 搜索值
+        function searchValue() {
+            const input = document.getElementById('valueInput');
+            const value = parseInt(input.value);
+            
+            if (isNaN(value)) {
+                log('请输入要搜索的数字', 'error');
+                return;
+            }
+            
+            const result = tree.search(value);
+            highlightedNodes = result.path.map(p => p.node);
+            
+            if (result.found) {
+                log(`找到键 ${value}！`, 'success');
+            } else {
+                log(`未找到键 ${value}`, 'warning');
+            }
+            
+            drawTree();
+            
+            // 3秒后清除高亮
+            setTimeout(() => {
+                highlightedNodes = [];
+                drawTree();
+            }, 3000);
+        }
+
+        // 随机插入
+        function insertRandom() {
+            const value = Math.floor(Math.random() * 100) + 1;
+            document.getElementById('valueInput').value = value;
+            insertValue();
+        }
+
+        // 重置树
+        function resetTree() {
+            const order = parseInt(document.getElementById('orderSelect').value);
+            tree = new BPlusTree(order);
+            highlightedNodes = [];
+            log('树已重置', 'info');
+            drawTree();
+        }
+
+        // 改变阶数
+        function changeOrder() {
+            resetTree();
+        }
+
+        // 键盘事件
+        document.getElementById('valueInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                insertValue();
+            }
+        });
+
+        // 初始化
+        drawTree();
+        log('B+树可视化已就绪', 'success');
+        
+        // 插入一些初始数据
+        [10, 20, 5, 15, 25, 30, 35].forEach(val => {
+            tree.insert(val);
+        });
+        log('已插入示例数据: 10, 20, 5, 15, 25, 30, 35', 'info');
+        drawTree();
+    </script>
+</body>
+</html>

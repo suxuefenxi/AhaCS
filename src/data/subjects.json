@@ -1,0 +1,58 @@
+[
+  {
+    "id": "os",
+    "title": "操作系统",
+    "description": "进程管理、内存管理、文件系统等核心原理可视化",
+    "topics": [
+      {
+        "id": "process-scheduling",
+        "title": "进程调度算法 (Round Robin)",
+        "file": "/visualizations/os/process-scheduling.html",
+        "prompt": "Create a visualization of Round Robin process scheduling. It should show a queue of processes and a CPU executing them in slices.xxxxxxxxxxx\n\nxxx\n\nxxx\n\nxxx\n\nxxx\n\nxxx\n\nxxx\n\nxxx"
+      }
+    ]
+  },
+  {
+    "id": "data-structure",
+    "title": "数据结构",
+    "description": "链表、树、图等核心数据结构可视化",
+    "topics": [
+       {
+        "id": "binary-search-tree",
+        "title": "二叉搜索树插入与删除",
+        "file": "/visualizations/data-structure/bst.html",
+        "prompt": "Create a visualization of a Binary Search Tree where users can insert and delete nodes."
+      }
+    ]
+  },
+  {
+    "id": "database",
+    "title": "数据库",
+    "description": "SQL 执行、索引结构、事务处理可视化",
+    "topics": []
+  },
+  {
+    "id": "ai",
+    "title": "人工智能",
+    "description": "神经网络、机器学习算法可视化",
+    "topics": []
+  },
+  {
+    "id": "compiler",
+    "title": "编译原理",
+    "description": "词法分析、语法分析、代码生成可视化",
+    "topics": []
+  },
+  {
+    "id": "arch",
+    "title": "计算机组成原理",
+    "description": "CPU指令流水线、缓存机制可视化",
+    "topics": []
+  },
+   {
+    "id": "parallel",
+    "title": "并行程序设计",
+    "description": "MPI, OpenMP, CUDA 并行计算模型可视化",
+    "topics": []
+  }
+]
